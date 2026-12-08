@@ -1,0 +1,52 @@
+name: E2E - Create and Delete Tenant
+
+on:
+  workflow_dispatch:        # run manually from the Actions tab
+  push:
+    branches: [main]
+
+permissions:
+  id-token: write    # lets the job sign in to AWS without stored keys (OIDC)
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45   # the CloudFormation stack can take up to 20 min
+    env:
+      AWS_REGION: us-east-1                              # region of dev-jellycloud-user-pool
+      RUN_NUMBER: ${{ github.run_number }}               # x in email / company / tenant
+      SIGNUP_PASSWORD: ${{ secrets.SIGNUP_PASSWORD }}    # falls back to the default if unset
+      MAIL_USER: e2e@jellycloud.io                       # mailbox that receives the code
+      MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}    # IAM role with read access to Cognito, DynamoDB, CloudFormation
+          aws-region: us-east-1
+
+      - name: Install dependencies
+        run: npm install   # switch to "npm ci" once package-lock.json is committed
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run e2e test (create and delete tenant)
+        run: npx playwright test tenant-lifecycle.spec.js
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ github.run_number }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
