@@ -1,26 +1,24 @@
 const { DynamoDBClient, ListTablesCommand } = require('@aws-sdk/client-dynamodb');
 const { DynamoDBDocumentClient, ScanCommand, GetCommand } = require('@aws-sdk/lib-dynamodb');
-const { awsConfig } = require('./aws');
+const { lazyClient } = require('./aws');
+const { config } = require('./config');
 
 /**
- * Reads tenant rows from the "dev-Tenants" table (like "Explore table items").
- *
- * Env vars:
- *   TENANTS_TABLE   table name   (default: dev-Tenants)
+ * Reads tenant rows from the "<STAGE>-Tenants" table, e.g. dev-Tenants (like "Explore table items").
+ * The table name can be overridden with TENANTS_TABLE.
  *
  * IAM permissions needed: dynamodb:Scan, dynamodb:GetItem on the table, dynamodb:ListTables
  */
-const TABLE = process.env.TENANTS_TABLE || 'dev-Tenants';
-const ddb = new DynamoDBClient(awsConfig);
-const db = DynamoDBDocumentClient.from(ddb);
+const ddb = lazyClient((cfg) => new DynamoDBClient(cfg));
+const db = lazyClient(() => DynamoDBDocumentClient.from(ddb()));
 
 /** Finds the row whose companyName equals `companyName` (null if not there yet). */
 async function findTenantByCompanyName(companyName) {
   let ExclusiveStartKey;
   do {
-    const res = await db.send(
+    const res = await db().send(
       new ScanCommand({
-        TableName: TABLE,
+        TableName: config.tenantsTable,
         FilterExpression: '#c = :c',
         ExpressionAttributeNames: { '#c': 'companyName' },
         ExpressionAttributeValues: { ':c': companyName },
@@ -35,7 +33,7 @@ async function findTenantByCompanyName(companyName) {
 
 /** Reads one row by its id (partition key). */
 async function getTenantById(id) {
-  const res = await db.send(new GetCommand({ TableName: TABLE, Key: { id } }));
+  const res = await db().send(new GetCommand({ TableName: config.tenantsTable, Key: { id } }));
   return res.Item || null;
 }
 
@@ -49,11 +47,11 @@ async function listTablesEndingWith(suffix) {
   const names = [];
   let ExclusiveStartTableName;
   do {
-    const res = await ddb.send(new ListTablesCommand({ ExclusiveStartTableName, Limit: 100 }));
+    const res = await ddb().send(new ListTablesCommand({ ExclusiveStartTableName, Limit: 100 }));
     names.push(...(res.TableNames || []).filter((n) => n.endsWith(suffix)));
     ExclusiveStartTableName = res.LastEvaluatedTableName;
   } while (ExclusiveStartTableName);
   return names;
 }
 
-module.exports = { TABLE, findTenantByCompanyName, getTenantById, tenantStatus, listTablesEndingWith };
+module.exports = { findTenantByCompanyName, getTenantById, tenantStatus, listTablesEndingWith };

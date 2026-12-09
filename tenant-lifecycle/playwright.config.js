@@ -1,5 +1,14 @@
 // @ts-check
+const path = require('path');
 const { defineConfig, devices } = require('@playwright/test');
+
+// Local runs: read settings and secrets from .env (see .env.example). In CI they come
+// from the GitHub Actions variables/secrets, and there is no .env file.
+try {
+  process.loadEnvFile(path.join(__dirname, '.env'));
+} catch (err) {
+  if (err.code !== 'ENOENT') throw err;
+}
 
 module.exports = defineConfig({
   testDir: './tests',

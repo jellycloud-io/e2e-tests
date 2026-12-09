@@ -1,27 +1,22 @@
 const { ImapFlow } = require('imapflow');
 const { simpleParser } = require('mailparser');
 
-const FROM = 'do-not-reply@jellycloud.io';
+const { config } = require('./config');
+
 const SUBJECT = 'Your verification code';
 
 /**
- * Polls the e2e@jellycloud.io inbox (IMAP) until a JellyCloud verification mail
+ * Polls the MAIL_USER inbox (IMAP) until a JellyCloud verification mail from MAIL_FROM
  * arrives after `since`, then returns the code from "Your confirmation code is 123456".
  * Only mails received after `since` are used; the newest matching mail wins.
  * Each poll opens a fresh connection, so a dropped connection (ECONNRESET) is retried.
  *
- * Env vars:
- *   MAIL_USER      mailbox login            (default: e2e@jellycloud.io)
- *   MAIL_PASSWORD  mailbox App password     (required, keep it in a secret)
- *   MAIL_HOST      IMAP server              (default: imap.gmail.com)
- *   MAIL_PORT      IMAP port, SSL           (default: 993)
+ * Settings (utils/config.js): MAIL_USER, MAIL_PASSWORD (secret), MAIL_HOST, MAIL_FROM;
+ * MAIL_PORT (SSL) is optional, default 993.
  */
 async function waitForVerificationCode({ since, timeoutMs = 120_000, pollMs = 5_000 }) {
-  const user = process.env.MAIL_USER || 'e2e@jellycloud.io';
-  const pass = process.env.MAIL_PASSWORD;
-  if (!pass) {
-    throw new Error('Set MAIL_PASSWORD to read the verification email from ' + user);
-  }
+  const user = config.mailUser;
+  const pass = config.mailPassword;
 
   const deadline = Date.now() + timeoutMs;
   let lastError;
@@ -42,14 +37,14 @@ async function waitForVerificationCode({ since, timeoutMs = 120_000, pollMs = 5_
   }
 
   throw new Error(
-    `No verification email from ${FROM} in ${user} within ${timeoutMs / 1000}s` +
+    `No verification email from ${config.mailFrom} in ${user} within ${timeoutMs / 1000}s` +
       (lastError ? `; last IMAP error: ${lastError.code || lastError.message}` : '')
   );
 }
 
 async function findCode({ user, pass, since }) {
   const client = new ImapFlow({
-    host: process.env.MAIL_HOST || 'imap.gmail.com',
+    host: config.mailHost,
     port: Number(process.env.MAIL_PORT || 993),
     secure: true,
     auth: { user, pass },
@@ -65,7 +60,7 @@ async function findCode({ user, pass, since }) {
     try {
       // IMAP "since" is day-level only; exact time is checked below.
       const uids =
-        (await client.search({ from: FROM, subject: SUBJECT, since }, { uid: true })) || [];
+        (await client.search({ from: config.mailFrom, subject: SUBJECT, since }, { uid: true })) || [];
 
       // Newest first
       for (const uid of [...uids].reverse()) {

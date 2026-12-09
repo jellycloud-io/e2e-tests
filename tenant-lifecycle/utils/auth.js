@@ -1,7 +1,6 @@
 const { expect } = require('@playwright/test');
 
-const SIGN_IN_URL = 'https://console.dev.jellycloud.io/sign-in';
-const API_URL = process.env.API_URL || 'https://api.dev.jellycloud.io';
+const { config } = require('./config');
 
 /** Clicks "Skip for now" if the two-factor setup screen shows up. */
 async function skipTwoFactorIfShown(page, { waitMs = 5_000 } = {}) {
@@ -15,20 +14,20 @@ async function skipTwoFactorIfShown(page, { waitMs = 5_000 } = {}) {
 
 /**
  * Signs in on the sign-in page and returns the application login token:
- * the "token" in the response of POST https://api.dev.jellycloud.io/auth/token/
+ * the "token" in the response of POST <API_URL>/auth/token/
  * (the other token, from Cognito, is not used for the API).
  */
 async function signIn(page, { email, password }) {
   // Wait for the app's own token call, registered before clicking Sign in
   const tokenResponse = page.waitForResponse(
     (res) =>
-      res.url().startsWith(`${API_URL}/auth/token`) &&
+      res.url().startsWith(`${config.apiUrl}/auth/token`) &&
       res.request().method() === 'POST' &&
       res.ok(),
     { timeout: 30_000 }
   );
 
-  await page.goto(SIGN_IN_URL);
+  await page.goto(config.signInUrl);
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in with Email' }).click();
@@ -56,4 +55,4 @@ function tokenClaims(token) {
   return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
 }
 
-module.exports = { API_URL, signIn, tokenClaims };
+module.exports = { signIn, tokenClaims };

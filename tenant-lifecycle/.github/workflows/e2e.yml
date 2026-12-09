@@ -14,11 +14,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45   # the CloudFormation stack can take up to 20 min
     env:
-      AWS_REGION: us-east-1                              # region of dev-jellycloud-user-pool
-      RUN_NUMBER: ${{ github.run_number }}               # x in email / company / tenant
-      SIGNUP_PASSWORD: ${{ secrets.SIGNUP_PASSWORD }}    # falls back to the default if unset
-      MAIL_USER: e2e@jellycloud.io                       # mailbox that receives the code
+      # Settings: repository variables (Settings -> Secrets and variables -> Actions -> Variables)
+      STAGE: ${{ vars.STAGE }}
+      CONSOLE_URL: ${{ vars.CONSOLE_URL }}
+      API_URL: ${{ vars.API_URL }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      MAIL_USER: ${{ vars.MAIL_USER }}
+      MAIL_HOST: ${{ vars.MAIL_HOST }}
+      MAIL_FROM: ${{ vars.MAIL_FROM }}
+      # Secrets (... -> Actions -> Secrets)
       MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+      SIGNUP_PASSWORD: ${{ secrets.SIGNUP_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
@@ -30,7 +36,7 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}    # IAM role with read access to Cognito, DynamoDB, CloudFormation
-          aws-region: us-east-1
+          aws-region: ${{ vars.AWS_REGION }}
 
       - name: Install dependencies
         run: npm install   # switch to "npm ci" once package-lock.json is committed

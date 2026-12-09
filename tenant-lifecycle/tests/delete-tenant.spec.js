@@ -4,6 +4,7 @@
 const { test } = require('@playwright/test');
 const { deleteTenant } = require('../flows/delete-tenant');
 const { loadTenantToDelete } = require('../utils/last-tenant');
+const { config } = require('../utils/config');
 
 test('delete tenant', async ({ browser }) => {
   // Waiting for the CloudFormation stack to be deleted can take a while
@@ -23,6 +24,6 @@ test('delete tenant', async ({ browser }) => {
   await deleteTenant({ browser }, {
     id: tenant.id,
     email: tenant.email,
-    password: process.env.SIGNUP_PASSWORD || 'Vitaly123!',
+    password: config.signupPassword,
   });
 });

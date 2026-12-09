@@ -1,26 +1,32 @@
 const { test, expect } = require('@playwright/test');
-const { getRunNumber } = require('../utils/run-number');
+const { getRunId } = require('../utils/run-id');
+const { config } = require('../utils/config');
 const { waitForVerificationCode } = require('../utils/mail');
 const { getUserByEmail } = require('../utils/cognito');
-const { TABLE, findTenantByCompanyName, getTenantById, tenantStatus } = require('../utils/dynamodb');
+const { findTenantByCompanyName, getTenantById, tenantStatus } = require('../utils/dynamodb');
 const { waitForStackResult } = require('../utils/cloudformation');
 const { signIn } = require('../utils/auth');
 const { saveLastTenant } = require('../utils/last-tenant');
 
-const SIGN_UP_URL = 'https://console.dev.jellycloud.io/sign-up';
-
-/** Sign-up data for a new tenant; x increases on every tenant created. */
+/**
+ * Generic sign-up data for a new tenant, unique per run (x = run id, see utils/run-id.js):
+ * company and tenant "<prefix>+<x>", e.g. e2e+20261209143005, and the email is the
+ * test mailbox with "+<x>" added, e.g. e2e+20261209143005@jellycloud.io, so the
+ * verification code arrives in MAIL_USER's inbox.
+ */
 function newTenantData() {
-  const x = getRunNumber();
+  const x = getRunId();
+  const prefix = config.testPrefix; // TEST_PREFIX, default "e2e"
+  const [mailboxName, domain] = config.mailUser.split('@');
   return {
     x,
-    email: `e2e+${x}@jellycloud.io`,
-    password: process.env.SIGNUP_PASSWORD || 'Vitaly123!',
-    firstName: 'Yanina',
-    lastName: 'Landa',
-    companyName: `Yanina+${x}`,
+    email: `${mailboxName}+${x}@${domain}`,
+    password: config.signupPassword,
+    firstName: 'E2E',
+    lastName: 'Test',
+    companyName: `${prefix}+${x}`,
     country: 'Israel',
-    tenantName: `Yanina+${x}`,
+    tenantName: `${prefix}+${x}`,
     tenantColor: 'Green',
   };
 }
@@ -34,9 +40,9 @@ async function createTenant({ page, browser }) {
   const data = newTenantData();
   const x = data.x;
 
-  console.log(`Run #${x} -> email ${data.email}, tenant ${data.tenantName}`);
+  console.log(`Run ${x} -> email ${data.email}, tenant ${data.tenantName}`);
 
-  await page.goto(SIGN_UP_URL);
+  await page.goto(config.signUpUrl);
   await expect(page.getByRole('button', { name: 'Create Account' })).toBeVisible();
 
   // Account details
@@ -76,7 +82,7 @@ async function createTenant({ page, browser }) {
   const verifyTitle = page.getByRole('heading', { name: 'Verify your email' });
   await expect(verifyTitle).toBeVisible({ timeout: 30_000 });
 
-  // Read the code from the e2e@jellycloud.io mailbox
+  // Read the code from the test mailbox (MAIL_USER)
   const code = await waitForVerificationCode({ since: sentAfter });
   console.log(`Verification code: ${code}`);
 
@@ -101,7 +107,7 @@ async function createTenant({ page, browser }) {
     await expect(twoFactor).toBeHidden({ timeout: 30_000 });
   });
 
-  // Cognito: user pool "dev-jellycloud-user-pool" -> Users -> the new user
+  // Cognito: user pool "<stage>-jellycloud-user-pool" -> Users -> the new user
   await test.step('user is verified, confirmed and enabled in Cognito', async () => {
     // Poll briefly in case Cognito is a moment behind the UI
     await expect
@@ -119,12 +125,12 @@ async function createTenant({ page, browser }) {
     console.log(`Cognito user: ${user.username} -> ${JSON.stringify(user)}`);
   });
 
-  // DynamoDB: dev-Tenants -> Explore table items -> row where companyName = our company
-  const tenant = await test.step(`tenant row in ${TABLE}: type Tenant, email ${data.email}`, async () => {
+  // DynamoDB: <stage>-Tenants -> Explore table items -> row where companyName = our company
+  const tenant = await test.step(`tenant row in ${config.tenantsTable}: type Tenant, email ${data.email}`, async () => {
     let row = null;
     await expect
       .poll(async () => (row = await findTenantByCompanyName(data.companyName)), {
-        message: `${TABLE} row with companyName "${data.companyName}"`,
+        message: `${config.tenantsTable} row with companyName "${data.companyName}"`,
         timeout: 60_000,
         intervals: [2_000, 5_000],
       })
@@ -132,13 +138,13 @@ async function createTenant({ page, browser }) {
 
     expect(row.type, 'type').toBe('Tenant');
     expect(asText(row.email), 'email').toContain(data.email);
-    console.log(`${TABLE} row found: id ${row.id}`);
+    console.log(`${config.tenantsTable} row found: id ${row.id}`);
     return row;
   });
   const tenantId = tenant.id; // used for CloudFormation
 
-  // CloudFormation: Stacks -> "dev-tenant-<id>-<tenant name>", wait until creation has finished
-  const stackPrefix = `dev-tenant-${tenantId}-`;
+  // CloudFormation: Stacks -> "<stage>-tenant-<id>-<tenant name>", wait until creation has finished
+  const stackPrefix = config.tenantStackPrefix(tenantId);
   const stack = await test.step(`CloudFormation stack ${stackPrefix}* finished`, () =>
     waitForStackResult(stackPrefix)
   );
@@ -146,10 +152,10 @@ async function createTenant({ page, browser }) {
 
   // Back to DynamoDB: the same row must show the matching status
   const expectedStatus = stack.result === 'success' ? 'Completed' : 'Failed';
-  await test.step(`${TABLE} row status is "${expectedStatus}"`, async () => {
+  await test.step(`${config.tenantsTable} row status is "${expectedStatus}"`, async () => {
     await expect
       .poll(async () => tenantStatus(await getTenantById(tenantId)), {
-        message: `Status of ${TABLE} row ${tenantId} (stack is ${stack.status})`,
+        message: `Status of ${config.tenantsTable} row ${tenantId} (stack is ${stack.status})`,
         timeout: 2 * 60_000,
         intervals: [5_000],
       })

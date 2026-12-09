@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
-const { signIn, tokenClaims, API_URL } = require('../utils/auth');
-const { getTenantById, tenantStatus, TABLE, listTablesEndingWith } = require('../utils/dynamodb');
+const { signIn, tokenClaims } = require('../utils/auth');
+const { config } = require('../utils/config');
+const { getTenantById, tenantStatus, listTablesEndingWith } = require('../utils/dynamodb');
 const { findStack, waitForStackDeleted } = require('../utils/cloudformation');
 const { clearSavedTenant } = require('../utils/last-tenant');
 
@@ -14,7 +15,7 @@ async function deleteTenant({ browser }, tenant) {
   const context = await browser.newContext();
   const page = await context.newPage();
   try {
-    const url = `${API_URL}/tenants/${tenant.id}`;
+    const url = `${config.apiUrl}/tenants/${tenant.id}`;
     console.log(`Deleting tenant id ${tenant.id} for ${tenant.email}`);
 
     // Sign in as the tenant's user and take the application token (POST /auth/token response)
@@ -28,18 +29,18 @@ async function deleteTenant({ browser }, tenant) {
     expect(String(claims.tenant), 'token tenant').toBe(String(tenant.id));
 
     // Remember the tenant's stack before deleting (a deleted stack is only found by its id)
-    const stackPrefix = `dev-tenant-${tenant.id}-`;
+    const stackPrefix = config.tenantStackPrefix(tenant.id);
     const stackBefore = await findStack(stackPrefix);
     console.log(`Stack before delete: ${stackBefore ? `${stackBefore.StackName} ${stackBefore.StackStatus}` : 'not found'}`);
 
-    // HTTP DELETE https://api.dev.jellycloud.io/tenants/<id> with the application token
+    // HTTP DELETE <API_URL>/tenants/<id> with the application token
     const response = await test.step(`DELETE ${url}`, () =>
       page.request.delete(url, {
         // Same headers the web app sends to the API
         headers: {
           Authorization: `Bearer ${token}`,
-          Origin: 'https://console.dev.jellycloud.io',
-          Referer: 'https://console.dev.jellycloud.io/',
+          Origin: config.consoleUrl,
+          Referer: `${config.consoleUrl}/`,
           Accept: 'application/json, text/plain, */*',
         },
       })
@@ -69,8 +70,8 @@ async function deleteTenant({ browser }, tenant) {
     });
     console.log(`No DynamoDB tables ending with "${suffix}" left`);
 
-    // DynamoDB -> dev-Tenants: the tenant's row must be removed
-    await test.step(`${TABLE} row ${tenant.id} is removed`, async () => {
+    // DynamoDB -> <stage>-Tenants: the tenant's row must be removed
+    await test.step(`${config.tenantsTable} row ${tenant.id} is removed`, async () => {
       await expect
         .poll(
           async () => {
@@ -78,14 +79,14 @@ async function deleteTenant({ browser }, tenant) {
             return row ? `still there (status ${tenantStatus(row)})` : 'removed';
           },
           {
-            message: `${TABLE} row ${tenant.id} after delete`,
+            message: `${config.tenantsTable} row ${tenant.id} after delete`,
             timeout: 2 * 60_000, // the row can take a moment to disappear
             intervals: [10_000],
           }
         )
         .toBe('removed');
     });
-    console.log(`After delete: ${TABLE} row removed`);
+    console.log(`After delete: ${config.tenantsTable} row removed`);
 
     // Deleted: forget the saved values, so the next delete doesn't try this tenant again
     clearSavedTenant(tenant.id);

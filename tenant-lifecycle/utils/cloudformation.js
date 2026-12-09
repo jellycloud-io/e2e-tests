@@ -3,15 +3,15 @@ const {
   DescribeStacksCommand,
   ListStacksCommand,
 } = require('@aws-sdk/client-cloudformation');
-const { awsConfig } = require('./aws');
+const { lazyClient } = require('./aws');
 
 /**
  * Reads stacks (like the "Stacks" list in CloudFormation).
- * Tenant stacks are named "dev-tenant-<id>-<tenant name>", e.g. dev-tenant-6314103795-Yanina-3,
- * so the stack is found by the "dev-tenant-<id>-" prefix.
+ * Tenant stacks are named "<stage>-tenant-<id>-<tenant name>", e.g. dev-tenant-6314103795-e2e-20261209143005,
+ * so the stack is found by the "<stage>-tenant-<id>-" prefix (config.tenantStackPrefix).
  * IAM permissions needed: cloudformation:DescribeStacks, cloudformation:ListStacks
  */
-const cf = new CloudFormationClient(awsConfig);
+const cf = lazyClient((cfg) => new CloudFormationClient(cfg));
 
 const SUCCESS = ['CREATE_COMPLETE'];
 // A failed create shows CREATE_FAILED, then usually rolls back to ROLLBACK_*
@@ -22,7 +22,7 @@ async function findStack(prefix) {
   const matches = [];
   let NextToken;
   do {
-    const res = await cf.send(new DescribeStacksCommand({ NextToken }));
+    const res = await cf().send(new DescribeStacksCommand({ NextToken }));
     for (const s of res.Stacks || []) {
       if (s.StackName.startsWith(prefix)) matches.push(s);
     }
@@ -61,7 +61,7 @@ async function findStackIncludingDeleted(prefix) {
   const matches = [];
   let NextToken;
   do {
-    const res = await cf.send(new ListStacksCommand({ NextToken }));
+    const res = await cf().send(new ListStacksCommand({ NextToken }));
     for (const s of res.StackSummaries || []) {
       if (s.StackName.startsWith(prefix)) matches.push(s);
     }
@@ -73,7 +73,7 @@ async function findStackIncludingDeleted(prefix) {
 
 /** Current status of one stack by its unique StackId (works for deleted stacks too). */
 async function getStackStatusById(stackId) {
-  const res = await cf.send(new DescribeStacksCommand({ StackName: stackId }));
+  const res = await cf().send(new DescribeStacksCommand({ StackName: stackId }));
   return res.Stacks?.[0]?.StackStatus ?? null;
 }
 

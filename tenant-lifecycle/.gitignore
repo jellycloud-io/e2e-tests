@@ -2,5 +2,7 @@ node_modules/
 playwright-report/
 test-results/
 blob-report/
-.run-counter
 .last-tenant.json
+
+# Local settings and secrets (copy .env.example to .env)
+.env
