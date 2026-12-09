@@ -1,0 +1,22 @@
+{
+  "name": "tenant-lifecycle",
+  "version": "1.0.0",
+  "private": true,
+  "description": "E2E tests: create and delete a JellyCloud tenant",
+  "scripts": {
+    "test": "playwright test tenant-lifecycle.spec.js",
+    "test:full": "playwright test tenant-lifecycle.spec.js",
+    "test:create": "playwright test create-tenant.spec.js",
+    "test:delete": "playwright test delete-tenant.spec.js",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-cloudformation": "^3.700.0",
+    "@aws-sdk/client-cognito-identity-provider": "^3.700.0",
+    "@aws-sdk/client-dynamodb": "^3.700.0",
+    "@aws-sdk/lib-dynamodb": "^3.700.0",
+    "@playwright/test": "^1.56.0",
+    "imapflow": "^1.0.0",
+    "mailparser": "^3.7.0"
+  }
+}

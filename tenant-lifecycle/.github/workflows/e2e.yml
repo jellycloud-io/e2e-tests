@@ -1,0 +1,58 @@
+name: E2E - Create and Delete Tenant
+
+on:
+  workflow_dispatch:        # run manually from the Actions tab
+  push:
+    branches: [main]
+
+permissions:
+  id-token: write    # lets the job sign in to AWS without stored keys (OIDC)
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45   # the CloudFormation stack can take up to 20 min
+    env:
+      # Settings: repository variables (Settings -> Secrets and variables -> Actions -> Variables)
+      STAGE: ${{ vars.STAGE }}
+      CONSOLE_URL: ${{ vars.CONSOLE_URL }}
+      API_URL: ${{ vars.API_URL }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      MAIL_USER: ${{ vars.MAIL_USER }}
+      MAIL_HOST: ${{ vars.MAIL_HOST }}
+      MAIL_FROM: ${{ vars.MAIL_FROM }}
+      # Secrets (... -> Actions -> Secrets)
+      MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+      SIGNUP_PASSWORD: ${{ secrets.SIGNUP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}    # IAM role with read access to Cognito, DynamoDB, CloudFormation
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Install dependencies
+        run: npm install   # switch to "npm ci" once package-lock.json is committed
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run e2e test (create and delete tenant)
+        run: npx playwright test tenant-lifecycle.spec.js
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ github.run_number }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14

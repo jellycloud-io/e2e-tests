@@ -1,0 +1,8 @@
+node_modules/
+playwright-report/
+test-results/
+blob-report/
+.last-tenant.json
+
+# Local settings and secrets (copy .env.example to .env)
+.env
