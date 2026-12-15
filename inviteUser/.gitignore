@@ -1,0 +1,7 @@
+node_modules/
+playwright-report/
+test-results/
+
+# Local settings and secrets (copy .env.example to .env)
+.env
+.last-invite.json

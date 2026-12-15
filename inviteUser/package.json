@@ -1,0 +1,22 @@
+{
+  "name": "invite-user",
+  "version": "1.0.0",
+  "private": true,
+  "description": "E2E tests: a tenant's user invites a new user (create + delete, create only, delete only)",
+  "scripts": {
+    "test": "playwright test invite-user.spec.js",
+    "inviteUser:full": "playwright test invite-user.spec.js",
+    "inviteUser:create": "playwright test invite-user-create.spec.js",
+    "inviteUser:delete": "playwright test invite-user-delete.spec.js",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-cloudformation": "^3.700.0",
+    "@aws-sdk/client-cognito-identity-provider": "^3.700.0",
+    "@aws-sdk/client-dynamodb": "^3.700.0",
+    "@aws-sdk/lib-dynamodb": "^3.700.0",
+    "@playwright/test": "^1.56.0",
+    "imapflow": "^1.0.0",
+    "mailparser": "^3.7.0"
+  }
+}
