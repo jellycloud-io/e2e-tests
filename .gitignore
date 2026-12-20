@@ -1,0 +1,13 @@
+node_modules/
+playwright-report/
+test-results/
+
+# Local settings and secrets (copy .env.example to .env)
+.env
+
+# Saved by the "create" tests for their "delete" tests
+.saved/
+
+# awsKubernetesSetup: the cluster's kubectl settings and the downloaded installer
+.kube/
+.generated/

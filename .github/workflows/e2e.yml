@@ -1,0 +1,109 @@
+name: E2E tests
+
+on:
+  # Actions -> E2E tests -> Run workflow: pick the test (same names as the npm scripts)
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Test to run
+        type: choice
+        default: tenant:full
+        options:
+          - tenant:full
+          - tenant:create
+          - tenant:delete
+          - inviteUser:full
+          - inviteUser:create
+          - inviteUser:delete
+          - awsKubernetesSetup:create
+          - awsKubernetesSetup:terminate
+      tenant_email:
+        description: 'Delete tests only: email of the user that created the tenant (the create run saved nothing here)'
+        required: false
+      tenant_id:
+        description: 'Delete tests only (optional): tenant id; if empty, found by the email'
+        required: false
+      invited_email:
+        description: 'inviteUser:delete only (optional): invited user; default <email>-invited'
+        required: false
+  # Every night: the two full tests (create + delete). The cluster tests only by hand: they cost money.
+  schedule:
+    - cron: '23 1 * * *' # 01:23 UTC
+
+permissions:
+  id-token: write # lets the job sign in to AWS without stored keys (OIDC)
+  contents: read
+
+jobs:
+  e2e:
+    name: ${{ matrix.test }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        test: ${{ fromJSON(github.event_name == 'schedule' && '["tenant:full","inviteUser:full"]' || format('["{0}"]', inputs.test)) }}
+    # Only one cluster test at a time: they all use the same cluster name
+    concurrency:
+      group: ${{ startsWith(matrix.test, 'awsKubernetesSetup') && 'aws-kubernetes-setup' || format('e2e-{0}-{1}', github.run_id, strategy.job-index) }}
+      cancel-in-progress: false
+    timeout-minutes: ${{ startsWith(matrix.test, 'awsKubernetesSetup') && 160 || 90 }}
+    env:
+      # Settings: repository variables (Settings -> Secrets and variables -> Actions -> Variables)
+      STAGE: ${{ vars.STAGE }}
+      CONSOLE_URL: ${{ vars.CONSOLE_URL }}
+      API_URL: ${{ vars.API_URL }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      MAIL_USER: ${{ vars.MAIL_USER }}
+      MAIL_HOST: ${{ vars.MAIL_HOST }}
+      MAIL_FROM: ${{ vars.MAIL_FROM }}
+      INSTALLER_URL: ${{ vars.INSTALLER_URL }}
+      # Secrets (... -> Actions -> Secrets)
+      MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+      SIGNUP_PASSWORD: ${{ secrets.SIGNUP_PASSWORD }}
+      # Delete tests: what to delete (from the Run workflow form)
+      TENANT_EMAIL: ${{ inputs.tenant_email }}
+      TENANT_ID: ${{ inputs.tenant_id }}
+      INVITED_EMAIL: ${{ inputs.invited_email }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          # IAM role: read Cognito, DynamoDB, CloudFormation; for the cluster tests also EKS, EC2,
+          # CloudFormation and IAM rights for eksctl
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Install eksctl (cluster tests)
+        if: startsWith(matrix.test, 'awsKubernetesSetup')
+        run: |
+          curl -sSL "https://github.com/eksctl-io/eksctl/releases/latest/download/eksctl_Linux_amd64.tar.gz" | tar -xz -C /tmp
+          sudo mv /tmp/eksctl /usr/local/bin/eksctl
+          eksctl version; kubectl version --client; aws --version
+
+      - name: Run ${{ matrix.test }}
+        run: npm run ${{ matrix.test }}
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ github.run_number }}-${{ strategy.job-index }}
+          path: |
+            playwright-report/
+            test-results/
+            .saved/
+          include-hidden-files: true
+          retention-days: 14
