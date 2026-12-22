@@ -5,10 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       test:
-        description: Test to run
+        description: 'Test to run (all = tenant:full, inviteUser:full and the cluster create + terminate, in parallel)'
         type: choice
-        default: tenant:full
+        default: all
         options:
+          - all
           - tenant:full
           - tenant:create
           - tenant:delete
@@ -26,9 +27,10 @@ on:
       invited_email:
         description: 'inviteUser:delete only (optional): invited user; default <email>-invited'
         required: false
+  # Nightly run: OFF for now. To turn it on, remove the # from the two lines below.
   # Every night: the two full tests (create + delete). The cluster tests only by hand: they cost money.
-  schedule:
-    - cron: '23 1 * * *' # 01:23 UTC
+  # schedule:
+  #   - cron: '23 1 * * *' # 01:23 UTC
 
 permissions:
   id-token: write # lets the job sign in to AWS without stored keys (OIDC)
@@ -41,12 +43,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: ${{ fromJSON(github.event_name == 'schedule' && '["tenant:full","inviteUser:full"]' || format('["{0}"]', inputs.test)) }}
+        # schedule: the two full tests; all: every flow (awsKubernetesSetup:full = create, then terminate)
+        test: ${{ fromJSON(github.event_name == 'schedule' && '["tenant:full","inviteUser:full"]' || inputs.test == 'all' && '["tenant:full","inviteUser:full","awsKubernetesSetup:full"]' || format('["{0}"]', inputs.test)) }}
     # Only one cluster test at a time: they all use the same cluster name
     concurrency:
       group: ${{ startsWith(matrix.test, 'awsKubernetesSetup') && 'aws-kubernetes-setup' || format('e2e-{0}-{1}', github.run_id, strategy.job-index) }}
       cancel-in-progress: false
-    timeout-minutes: ${{ startsWith(matrix.test, 'awsKubernetesSetup') && 160 || 90 }}
+    timeout-minutes: ${{ matrix.test == 'awsKubernetesSetup:full' && 240 || startsWith(matrix.test, 'awsKubernetesSetup') && 160 || 90 }}
     env:
       # Settings: repository variables (Settings -> Secrets and variables -> Actions -> Variables)
       STAGE: ${{ vars.STAGE }}
@@ -94,7 +97,19 @@ jobs:
           eksctl version; kubectl version --client; aws --version
 
       - name: Run ${{ matrix.test }}
+        if: matrix.test != 'awsKubernetesSetup:full'
         run: npm run ${{ matrix.test }}
+
+      # "all": the cluster flow is create, then terminate in the same job (terminate finds the
+      # cluster by name and the tenant from its tags or from .saved/). Terminate runs even if
+      # create failed, so nothing is left behind.
+      - name: Run awsKubernetesSetup:create
+        if: matrix.test == 'awsKubernetesSetup:full'
+        run: npm run awsKubernetesSetup:create
+
+      - name: Run awsKubernetesSetup:terminate
+        if: always() && matrix.test == 'awsKubernetesSetup:full'
+        run: npm run awsKubernetesSetup:terminate
 
       - name: Upload report
         if: always()

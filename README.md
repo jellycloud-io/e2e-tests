@@ -295,11 +295,16 @@ inside the test cluster: on the Windows dev station and in GitHub Actions alike.
 
 `.github/workflows/e2e.yml`:
 
-- **Run workflow** (Actions → E2E tests): pick the test, same names as the npm commands. For a
+- **Run workflow** (Actions → E2E tests): the default, **all**, runs every flow in parallel:
+  `tenant:full`, `inviteUser:full`, and the cluster flow (`awsKubernetesSetup:create`, then
+  `awsKubernetesSetup:terminate` in the same job; terminate runs even if create failed). Or pick
+  one test, same names as the npm commands. For a
   delete test, fill in the tenant email (and optionally the tenant id / invited email): a
   "create" run on GitHub can't leave a saved file for a later run.
-- **Every night** at 01:23 UTC: `tenant:full` and `inviteUser:full`. The cluster tests only by
-  hand (they cost money), one at a time.
+- **Every night** (turned off for now): the `schedule` lines in the workflow are commented out.
+  Remove the `#` from them to run `tenant:full` and `inviteUser:full` every night at 01:23 UTC.
+  It runs only from the default branch (`main`). The cluster tests only by hand (they cost
+  money), one at a time.
 - Repository variables: `STAGE`, `CONSOLE_URL`, `API_URL`, `AWS_REGION`, `MAIL_USER`,
   `MAIL_HOST`, `MAIL_FROM`, `INSTALLER_URL`. Secrets: `MAIL_PASSWORD`, `SIGNUP_PASSWORD`,
   `AWS_ROLE_ARN` (for the cluster tests the role also needs EKS/EC2 rights for eksctl).
