@@ -3,9 +3,10 @@ const path = require('path');
 const { findTenantsWithEmail } = require('./dynamodb');
 
 /**
- * What a "create" test created, saved for its "delete" test. Every test area has its own file,
- * so tests never use each other's data:
- *   .saved/tenant.json, .saved/invite-user.json, .saved/aws-kubernetes-setup.json
+ * What a "create" test created, saved for its "delete" test. Every flow has its own file, so
+ * tests never use each other's data: .saved/tenant.json, .saved/invite-user.json, and for the
+ * cluster flows .saved/<flow>-<variant>.json (clustersetup-eks, onboarding-oracle,
+ * nodepool-oracleforeks)
  * Contents: { tenantId, email, invitedEmail? } (no passwords: they come from SIGNUP_PASSWORD).
  */
 const DIR = path.join(__dirname, '..', '.saved');
@@ -68,4 +69,4 @@ function describe({ tenantId, email, invitedEmail }) {
   return `tenant ${tenantId}, user ${email}${invitedEmail ? `, invited user ${invitedEmail}` : ''}`;
 }
 
-module.exports = { saveCreated, readSaved, clearSaved, whatToDelete, describe };
+module.exports = { saveCreated, clearSaved, whatToDelete, describe };

@@ -2,7 +2,7 @@
   "name": "e2e-tests",
   "version": "1.0.0",
   "private": true,
-  "description": "JellyCloud end-to-end tests: tenant, invite user, AWS Kubernetes setup",
+  "description": "JellyCloud end-to-end tests: tenant, invite user, cluster setup, onboarding, node pool",
   "scripts": {
     "tenant:full": "playwright test tenant-full.spec.js",
     "tenant:create": "playwright test tenant-create.spec.js",
@@ -10,8 +10,15 @@
     "inviteUser:full": "playwright test invite-user-full.spec.js",
     "inviteUser:create": "playwright test invite-user-create.spec.js",
     "inviteUser:delete": "playwright test invite-user-delete.spec.js",
-    "awsKubernetesSetup:create": "playwright test aws-kubernetes-setup-create.spec.js",
-    "awsKubernetesSetup:terminate": "playwright test aws-kubernetes-setup-terminate.spec.js",
+    "clusterSetup:eks:full": "playwright test cluster-setup-eks-full.spec.js",
+    "clusterSetup:eks:create": "playwright test cluster-setup-eks-create.spec.js",
+    "clusterSetup:eks:delete": "playwright test cluster-setup-eks-delete.spec.js",
+    "onboarding:oracle:full": "playwright test onboarding-full.spec.js --project=oracle",
+    "onboarding:oracle:create": "playwright test onboarding-create.spec.js --project=oracle",
+    "onboarding:oracle:delete": "playwright test onboarding-delete.spec.js --project=oracle",
+    "nodePool:oracleForEks:full": "playwright test node-pool-full.spec.js --project=oracleForEks",
+    "nodePool:oracleForEks:create": "playwright test node-pool-create.spec.js --project=oracleForEks",
+    "nodePool:oracleForEks:delete": "playwright test node-pool-delete.spec.js --project=oracleForEks",
     "report": "playwright show-report"
   },
   "devDependencies": {

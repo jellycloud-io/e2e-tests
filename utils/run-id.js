@@ -28,11 +28,17 @@ function baseRunId() {
   return utcTimestamp();
 }
 
-/** "-tf" for tests/tenant/tenant-full.spec.js; empty outside a test. */
+/**
+ * "-tf" for tests/tenant/tenant-full.spec.js; with the variant of a per-variant project added,
+ * e.g. "-of-oracle" for onboarding-full.spec.js run as --project=oracle, "-nf-oracleforeks" for
+ * node-pool-full.spec.js run as --project=oracleForEks. Empty outside a test.
+ */
 function testTag() {
   try {
-    const parts = path.basename(test.info().file).replace(/\.spec\.[jt]s$/, '').split('-');
-    return `-${parts[0][0]}${parts[parts.length - 1][0]}`.toLowerCase();
+    const info = test.info();
+    const parts = path.basename(info.file).replace(/\.spec\.[jt]s$/, '').split('-');
+    const variant = info.project.metadata?.tag || info.project.metadata?.provider;
+    return `-${parts[0][0]}${parts[parts.length - 1][0]}${variant ? `-${variant}` : ''}`.toLowerCase();
   } catch {
     return '';
   }

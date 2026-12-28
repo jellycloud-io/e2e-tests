@@ -12,7 +12,7 @@ const { kubectlJson } = require('./kube');
  *   Namespace       jelly-installer
  *   ServiceAccount  jelly-installer          + ClusterRoleBinding jelly-installer -> cluster-admin
  *   ConfigMap       jelly-installer-script   install.sh (downloaded from INSTALLER_URL)
- *   Secret          jelly-helm-command       the tenant's Install command (has the API key)
+ *   Secret          jelly-install-command    the tenant's Install command (has the API key)
  *   Job             install / uninstall      the pod that runs install.sh
  * The manifest goes to "kubectl apply -f -" on stdin, so the API key is never written to a file
  * or put on a command line.
@@ -49,13 +49,36 @@ contexts:
     user: ${ACCOUNT}
 current-context: ${ACCOUNT}
 EOF
+# Helm 4 removed "helm list --all", which install.sh uses to find the JellyCloud release (its error
+# is hidden, so --uninstall says "release not found"). With Helm 4, --all in a "helm list" becomes
+# the equivalent status flags, which Helm 3 and 4 both have.
+if helm version --template '{{.Version}}' 2>/dev/null | grep -q '^v[4-9]'; then
+  export REAL_HELM="$(command -v helm)"
+  mkdir -p /tmp/helm-shim
+  cat > /tmp/helm-shim/helm <<'SHIM'
+#!/bin/bash
+list=0; for x in "$@"; do [ "$x" = list ] && list=1; done
+a=(); for x in "$@"; do
+  if [ $list = 1 ] && [ "$x" = --all ]; then a+=(--deployed --failed --pending --uninstalling); else a+=("$x"); fi
+done
+exec "$REAL_HELM" "\${a[@]}"
+SHIM
+  chmod +x /tmp/helm-shim/helm
+  export PATH="/tmp/helm-shim:$PATH"
+  echo "[e2e] Helm $("$REAL_HELM" version --template '{{.Version}}'): 'helm list --all' (install.sh) runs as 'helm list --deployed --failed --pending --uninstalling' (Helm 4 has no --all)"
+fi
+# The Install command's own arguments (--api-key '...' --version ... --env ...) come first, as
+# the Console shows them; they come from the Secret, so they are never on a command line.
+if [ -n "\${JELLY_INSTALL_ARGS:-}" ]; then
+  eval "set -- $JELLY_INSTALL_ARGS \\"\\$@\\""
+fi
 exec bash /installer/install.sh "$@"`;
 
 const kubectl = (args, options = {}) =>
   run(`kubectl ${args}`, { env: toolEnv(), timeoutMs: 5 * 60_000, ...options });
 
 /** The Kubernetes objects for one installer run, as one List for "kubectl apply -f -". */
-function manifest({ jobName, script, args, helmCommand, timeoutMs, image }) {
+function manifest({ jobName, script, args, installArgs, timeoutMs, image }) {
   const items = [
     { apiVersion: 'v1', kind: 'Namespace', metadata: { name: NAMESPACE } },
     { apiVersion: 'v1', kind: 'ServiceAccount', metadata: { name: ACCOUNT, namespace: NAMESPACE } },
@@ -73,13 +96,17 @@ function manifest({ jobName, script, args, helmCommand, timeoutMs, image }) {
       data: { 'install.sh': script },
     },
   ];
-  if (helmCommand) {
+  // The tenant's Install command (has the API key): env vars from a Secret
+  const secretData = {};
+  if (installArgs) secretData.JELLY_INSTALL_ARGS = installArgs;
+  const hasSecret = Object.keys(secretData).length > 0;
+  if (hasSecret) {
     items.push({
       apiVersion: 'v1',
       kind: 'Secret',
-      metadata: { name: 'jelly-helm-command', namespace: NAMESPACE },
+      metadata: { name: 'jelly-install-command', namespace: NAMESPACE },
       type: 'Opaque',
-      stringData: { command: helmCommand },
+      stringData: secretData,
     });
   }
   items.push({
@@ -99,9 +126,7 @@ function manifest({ jobName, script, args, helmCommand, timeoutMs, image }) {
               name: 'installer',
               image,
               command: ['bash', '-c', POD_SCRIPT, 'install.sh', ...args],
-              env: helmCommand
-                ? [{ name: 'JELLY_HELM_COMMAND', valueFrom: { secretKeyRef: { name: 'jelly-helm-command', key: 'command' } } }]
-                : [],
+              envFrom: hasSecret ? [{ secretRef: { name: 'jelly-install-command' } }] : [],
               volumeMounts: [{ name: 'installer', mountPath: '/installer' }],
               resources: { requests: { cpu: '100m', memory: '128Mi' } },
             },
@@ -152,16 +177,17 @@ async function jobResult(jobName) {
 
 /**
  * Runs install.sh with `args` in the pod and shows its output live. Fails if the installer
- * fails. `helmCommand` (optional) is given to it as JELLY_HELM_COMMAND.
+ * fails. Optional, from the tenant's Install command (via a Secret): `installArgs` go before
+ * `args` (JELLY_INSTALL_ARGS).
  */
-async function runInstallerInPod({ script, args, helmCommand, timeoutMs = 30 * 60_000 }) {
+async function runInstallerInPod({ script, args, installArgs, timeoutMs = 30 * 60_000 }) {
   const jobName = args.includes('--uninstall') ? 'uninstall' : 'install';
   const image = process.env.INSTALLER_IMAGE || DEFAULT_IMAGE;
 
   await removeInstallerObjects(); // leftovers of an interrupted earlier run
   try {
     console.log(`Starting the installer in namespace ${NAMESPACE} (job ${jobName}, image ${image})`);
-    await kubectl('apply -f -', { input: manifest({ jobName, script, args, helmCommand, timeoutMs, image }) });
+    await kubectl('apply -f -', { input: manifest({ jobName, script, args, installArgs, timeoutMs, image }) });
     await waitForPodStart(jobName);
 
     // The installer's output, live, until the pod ends (the installer masks the API key)
@@ -185,4 +211,4 @@ async function runInstallerInPod({ script, args, helmCommand, timeoutMs = 30 * 6
   }
 }
 
-module.exports = { runInstallerInPod, manifest, POD_SCRIPT };
+module.exports = { runInstallerInPod, manifest };

@@ -6,7 +6,7 @@ const { podsNotReady, getHelmRelease, namespacePods, getClusterConfig } = requir
 
 // Helpers shared by the cluster business actions (create / connect / disconnect / delete cluster).
 
-// The cluster is tagged with the tenant it was created for, so "terminate" can find
+// The cluster is tagged with the tenant it was created for, so the delete tests can find
 // the tenant later from AWS, on any machine (no state stored on disk).
 const TENANT_ID_TAG = 'jellycloud-e2e-tenant-id';
 const TENANT_EMAIL_TAG = 'jellycloud-e2e-tenant-email';

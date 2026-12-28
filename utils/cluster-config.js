@@ -22,7 +22,7 @@ metadata:
   name: ${settings.clusterName}
   region: ${settings.region}
 ${settings.k8sVersion ? `  version: "${settings.k8sVersion}"\n` : ''}  tags:
-    purpose: e2e-aws-kubernetes-setup
+    purpose: e2e-tests
     created-by: playwright-e2e
 ${tagLines}
 autoModeConfig:
@@ -42,7 +42,7 @@ managedNodeGroups:
     volumeSize: 20
     privateNetworking: false
     tags:
-      purpose: e2e-aws-kubernetes-setup
+      purpose: e2e-tests
 `;
 }
 
@@ -53,4 +53,4 @@ function writeClusterConfig(extraTags = {}) {
   return settings.generatedConfig;
 }
 
-module.exports = { clusterConfigYaml, writeClusterConfig };
+module.exports = { writeClusterConfig };

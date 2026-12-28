@@ -1,11 +1,11 @@
-const { EKSClient, DescribeClusterCommand } = require('@aws-sdk/client-eks');
+const { EKSClient, DescribeClusterCommand, ListClustersCommand } = require('@aws-sdk/client-eks');
 const { CloudFormationClient, ListStacksCommand } = require('@aws-sdk/client-cloudformation');
 const { lazyClient } = require('./aws');
 
 /**
  * Reads the cluster and the CloudFormation stacks eksctl creates for it
  * ("eksctl-<cluster>-cluster", "eksctl-<cluster>-nodegroup-...").
- * IAM permissions needed: eks:DescribeCluster, cloudformation:ListStacks
+ * IAM permissions needed: eks:DescribeCluster, eks:ListClusters, cloudformation:ListStacks
  */
 const eks = lazyClient((cfg) => new EKSClient(cfg));
 const cf = lazyClient((cfg) => new CloudFormationClient(cfg));
@@ -49,4 +49,16 @@ async function getClusterTags(name) {
   }
 }
 
-module.exports = { getClusterStatus, getClusterTags, remainingClusterStacks };
+/** Names of the clusters in the region that start with `prefix`. */
+async function listClusters(prefix) {
+  const names = [];
+  let nextToken;
+  do {
+    const res = await eks().send(new ListClustersCommand({ nextToken }));
+    names.push(...(res.clusters || []).filter((n) => n.startsWith(prefix)));
+    nextToken = res.nextToken;
+  } while (nextToken);
+  return names;
+}
+
+module.exports = { getClusterStatus, getClusterTags, remainingClusterStacks, listClusters };
