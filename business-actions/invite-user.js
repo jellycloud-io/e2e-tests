@@ -187,7 +187,7 @@ async function acceptInvite({ browser }, invitee, sentAfter) {
       });
       if (await verifyTitle.isVisible()) {
         const code = await waitForVerificationCode({ since: submittedAt, to: invitee.email });
-        console.log(`Verification code for ${invitee.email}: ${code}`);
+        console.log(`Verification code for ${invitee.email} received (not shown)`);
         for (let i = 0; i < code.length; i++) {
           await page.getByRole('textbox', { name: `Confirmation code digit ${i + 1}`, exact: true }).fill(code[i]);
         }

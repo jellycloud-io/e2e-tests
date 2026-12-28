@@ -16,4 +16,4 @@ function lazyClient(create) {
   return () => (client ??= create(awsClientConfig()));
 }
 
-module.exports = { awsClientConfig, lazyClient };
+module.exports = { lazyClient };

@@ -90,7 +90,7 @@ async function createTenant({ page, browser }, testData = {}) {
 
   // Read the code from the test mailbox (MAIL_USER)
   const code = await waitForVerificationCode({ since: sentAfter, to: data.email });
-  console.log(`Verification code: ${code}`);
+  console.log('Verification code received (not shown)');
 
   // Enter the code: one box per digit ("Confirmation code digit 1" ... "6")
   for (let i = 0; i < code.length; i++) {
@@ -101,8 +101,18 @@ async function createTenant({ page, browser }, testData = {}) {
   await expect(confirm).toBeEnabled();
   await confirm.click();
 
-  // Success: the verify window closes and no error is shown
-  await expect(verifyTitle).toBeHidden({ timeout: 30_000 });
+  // Success: the verify window closes and no error is shown. If it stays open, the error names
+  // what the window shows (e.g. a rejected code or tenant name); the code itself is in the
+  // digit boxes, not in that text.
+  const closed = await verifyTitle.waitFor({ state: 'hidden', timeout: 60_000 }).then(() => true, () => false);
+  if (!closed) {
+    const window = page.getByRole('dialog').filter({ has: verifyTitle }).or(page.locator('main')).first();
+    const shown = (await window.innerText().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 500);
+    throw new Error(
+      `The "Verify your email" window did not close within 60s after Confirm (tenant name "${data.tenantName}", ` +
+        `${data.tenantName.length} characters). It shows: "${shown}"`
+    );
+  }
   await expect(page.getByRole('alert').filter({ hasText: /invalid|error|failed|expired/i })).toHaveCount(0);
 
   // "Set up two-factor authentication" screen: Skip for now

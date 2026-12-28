@@ -87,14 +87,30 @@ const config = {
     return process.env.CI ? undefined : process.env.AWS_PROFILE || undefined;
   },
 
-  // JellyCloud cluster installer: cluster/install.sh of github.com/jellycloud-io/onboarding,
-  // downloaded on each run (pinned to a release tag, see .env.example)
+  // Installer used to disconnect a cluster (install.sh --uninstall); installing uses the one named
+  // in the Console's Install command (see .env.example)
   get installerUrl() {
     return required('INSTALLER_URL');
   },
   /** Extra installer flags, added after the ones the test always passes (optional). */
   get installerArgs() {
     return (process.env.INSTALLER_ARGS || '').split(/\s+/).filter(Boolean);
+  },
+
+  // Onboarding (the providers are in utils/providers.js)
+  /** Secret JellyCloud writes for a tenant's provider (default providers/{tenantId}/{provider}). */
+  providerSecretName(tenantId, provider) {
+    return (process.env.PROVIDER_SECRET_NAME || 'providers/{tenantId}/{provider}')
+      .replace('{tenantId}', String(tenantId))
+      .replace('{provider}', provider);
+  },
+  /** Optional: the Console's message after Apply, instead of the provider's (utils/providers.js). */
+  get applySuccessText() {
+    return process.env.APPLY_SUCCESS_TEXT || '';
+  },
+  /** Minutes to wait for JellyCloud to store the provider secret after Apply (default 10). */
+  get providerSecretWaitMin() {
+    return Number(process.env.PROVIDER_SECRET_WAIT_MIN || 10);
   },
 };
 
